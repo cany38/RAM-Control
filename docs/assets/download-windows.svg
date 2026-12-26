@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="268" height="44" viewBox="0 0 268 44" role="img" aria-label="Download RAM Control for Windows">
+  <rect x="0.75" y="0.75" width="266.5" height="42.5" rx="8" fill="#458beb" stroke="#6aa5f5" stroke-width="1.5"/>
+  <g fill="#ffffff">
+    <rect x="18" y="13.5" width="7.5" height="7.5" rx="1"/>
+    <rect x="27" y="13.5" width="7.5" height="7.5" rx="1"/>
+    <rect x="18" y="22.5" width="7.5" height="7.5" rx="1"/>
+    <rect x="27" y="22.5" width="7.5" height="7.5" rx="1"/>
+  </g>
+  <text x="151" y="26.5" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Download for Windows (.exe)</text>
+</svg>

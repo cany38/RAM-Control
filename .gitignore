@@ -1,0 +1,16 @@
+# Rust build artifacts
+/ram-control-rs/target/
+**/*.pdb
+**/*.rs.bk
+
+# Local logs, temp files and desktop backups
+*.log
+*.tmp
+*.txt
+Thumbs.db
+.DS_Store
+server.py
+ui.html
+*Python*.bat
+RAM Kontrol*.exe
+/ram-control-rs/*.md
