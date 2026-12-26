@@ -11,7 +11,6 @@ The UI is rendered directly with double buffered GDI on a per monitor DPI aware 
 ## Repository layout
 
 - `RAM Control.exe` is the prebuilt standalone Windows executable.
-- `RAM Control.bat` launches `RAM Control.exe` from the same folder.
 - `ram-control-rs/Cargo.toml` and `Cargo.lock` define the `ram-control` crate and its `windows-sys` features.
 - `ram-control-rs/build.rs` compiles `assets/app.ico`, Win32 version metadata and the Run new task dialog template directly into a `.res` file with no external build crate.
 - `ram-control-rs/src/main.rs` handles single instance locking (`Local\RamControlNativeInstance`), window placement restore, the Win32 message loop, elevation relaunch (`--wait-pid`), diagnostic ETW probing (`--probe-trace <file>`) and the panic hook.
