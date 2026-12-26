@@ -1,6 +1,6 @@
 # RAM Control
 
-RAM Control is a native Windows task manager and memory monitor written in Rust. Windows 11 Task Manager routinely eats 150 to 500 MB of RAM on a busy machine, while RAM Control runs in 13 to 15 MB (12.7 MB working set, 14.4 MB private commit) and ships as a single 649 KB exe.
+100% Rust version of Windows task manager. Windows 11 Task Manager routinely eats 150 to 500 MB of RAM on a busy machine, while RAM Control runs in 13 to 15 MB (12.7 MB working set, 14.4 MB private commit) and ships as a single 649 KB exe.
 
 It talks straight to Win32 through `windows-sys` with no Electron, no WebView2 and no Python runtime.
 
