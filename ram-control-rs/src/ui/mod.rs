@@ -4,6 +4,7 @@ mod detail;
 mod overlay;
 mod pages;
 mod performance;
+mod startup_icons;
 mod table;
 mod top;
 
@@ -352,6 +353,9 @@ impl AppState {
         let dpi = unsafe { GetDpiForWindow(hwnd) };
         self.scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
         self.fonts = Fonts::new(self.scale);
+        if self.workspace.page == Page::Startup {
+            self.switch_page(Page::Startup);
+        }
         unsafe {
             self.cursor_arrow = LoadCursorW(null_mut(), IDC_ARROW);
             self.cursor_hand = LoadCursorW(null_mut(), IDC_HAND);

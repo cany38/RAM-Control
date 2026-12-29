@@ -246,6 +246,7 @@ fn change_service(handle: SC_HANDLE, action: ServiceAction) -> Result<(), u32> {
 
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+pub const RAM_CONTROL_ID: &str = "self:ram-control";
 
 pub struct Startup {
     pub id: String,
@@ -255,49 +256,78 @@ pub struct Startup {
     pub enabled: bool,
     pub can_toggle: bool,
     pub file: Option<String>,
+    pub package: Option<(String, String)>,
     root: isize,
     source: &'static str,
     item: String,
 }
 
-pub fn startup() -> Vec<Startup> {
+fn run_entries(root: HKEY, path: &str, source: &'static str) -> Vec<Startup> {
     let mut rows = Vec::new();
-    for (root, path, source) in [
-        (HKEY_CURRENT_USER, RUN, "Run"),
-        (HKEY_LOCAL_MACHINE, RUN, "Run"),
-        (
-            HKEY_LOCAL_MACHINE,
-            r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
-            "Run32",
-        ),
-    ] {
-        let Some(key) = RegistryKey::open(root, path, KEY_QUERY_VALUE) else {
-            continue;
-        };
-        for index in 0.. {
-            let mut name = [0u16; 16_384];
-            let mut len = name.len() as u32;
-            if unsafe {
-                RegEnumValueW(
-                    key.0,
-                    index,
-                    name.as_mut_ptr(),
-                    &mut len,
-                    null(),
-                    null_mut(),
-                    null_mut(),
-                    null_mut(),
-                )
-            } != 0
-            {
-                break;
-            }
-            let name = String::from_utf16_lossy(&name[..len as usize]);
-            if let Some(command) = registry_text(root, path, &name) {
-                rows.push(startup_row(root, source, name, command, None));
-            }
+    let Some(key) = RegistryKey::open(root, path, KEY_QUERY_VALUE) else {
+        return rows;
+    };
+    for index in 0.. {
+        let mut name = [0u16; 16_384];
+        let mut len = name.len() as u32;
+        if unsafe {
+            RegEnumValueW(
+                key.0,
+                index,
+                name.as_mut_ptr(),
+                &mut len,
+                null(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            )
+        } != 0
+        {
+            break;
+        }
+        let name = String::from_utf16_lossy(&name[..len as usize]);
+        if let Some(command) = registry_text(root, path, &name) {
+            rows.push(startup_row(root, source, name, command, None));
         }
     }
+    rows
+}
+
+fn add_ram_control(rows: &mut Vec<Startup>, root: HKEY, exe: &str) {
+    let name = "RAM Control";
+    if let Some(row) = rows.iter_mut().find(|row| {
+        row.file
+            .as_deref()
+            .is_some_and(|path| path.eq_ignore_ascii_case(exe))
+    }) {
+        row.id = RAM_CONTROL_ID.into();
+        row.name = name.into();
+        return;
+    }
+    let mut item = name.to_owned();
+    let mut suffix = 2;
+    while rows.iter().any(|row| row.item.eq_ignore_ascii_case(&item)) {
+        item = format!("{name} ({suffix})");
+        suffix += 1;
+    }
+    let mut row = startup_row(root, "Run", item, format!(r#""{exe}""#), Some(exe.into()));
+    row.id = RAM_CONTROL_ID.into();
+    row.name = name.into();
+    row.enabled = false;
+    rows.push(row);
+}
+
+pub fn startup() -> Vec<Startup> {
+    let mut rows = run_entries(HKEY_CURRENT_USER, RUN, "Run");
+    if let Ok(exe) = std::env::current_exe() {
+        add_ram_control(&mut rows, HKEY_CURRENT_USER, &exe.to_string_lossy());
+    }
+    rows.extend(run_entries(HKEY_LOCAL_MACHINE, RUN, "Run"));
+    rows.extend(run_entries(
+        HKEY_LOCAL_MACHINE,
+        r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+        "Run32",
+    ));
     for (var, root) in [
         ("APPDATA", HKEY_CURRENT_USER),
         ("ProgramData", HKEY_LOCAL_MACHINE),
@@ -367,6 +397,7 @@ pub fn startup() -> Vec<Startup> {
                 enabled: matches!(state, 2 | 4),
                 can_toggle: false,
                 file: None,
+                package: Some((package.clone(), task)),
                 root: 0,
                 source: "",
                 item: String::new(),
@@ -411,6 +442,7 @@ fn startup_row(
         enabled,
         can_toggle: true,
         file,
+        package: None,
         root: root as isize,
         source,
         item,
@@ -434,26 +466,17 @@ pub fn set_startup(row: &Startup, enabled: bool) -> Result<(), u32> {
     if !row.can_toggle {
         return Err(ERROR_NOT_SUPPORTED);
     }
-    let mut key = null_mut();
-    let path = wide(&format!(r"{APPROVED}\{}", row.source));
-    let name = wide(&row.item);
-    let status = unsafe {
-        RegCreateKeyExW(
-            row.root as HKEY,
-            path.as_ptr(),
-            0,
-            null(),
-            REG_OPTION_NON_VOLATILE,
-            KEY_SET_VALUE,
-            null(),
-            &mut key,
-            null_mut(),
-        )
+    let root = row.root as HKEY;
+    let register = if row.id == RAM_CONTROL_ID {
+        match registry_text(root, RUN, &row.item) {
+            Some(command) if command != row.command => return Err(ERROR_ALREADY_EXISTS),
+            Some(_) => false,
+            None if enabled => true,
+            None => return Ok(()),
+        }
+    } else {
+        false
     };
-    if status != 0 {
-        return Err(status);
-    }
-    let key = RegistryKey(key);
     let mut data = [0u8; 12];
     data[0] = if enabled { 2 } else { 3 };
     if !enabled {
@@ -462,13 +485,32 @@ pub fn set_startup(row: &Startup, enabled: bool) -> Result<(), u32> {
         data[4..8].copy_from_slice(&now.dwLowDateTime.to_le_bytes());
         data[8..].copy_from_slice(&now.dwHighDateTime.to_le_bytes());
     }
+    let path = format!(r"{APPROVED}\{}", row.source);
+    write_registry_value(root, &path, &row.item, REG_BINARY, &data)?;
+    if register {
+        let command: Vec<_> = wide(&row.command)
+            .into_iter()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        write_registry_value(root, RUN, &row.item, REG_SZ, &command)?;
+    }
+    Ok(())
+}
+
+fn write_registry_value(
+    root: HKEY,
+    path: &str,
+    name: &str,
+    kind: u32,
+    data: &[u8],
+) -> Result<(), u32> {
     let status = unsafe {
-        RegSetValueExW(
-            key.0,
-            name.as_ptr(),
-            0,
-            REG_BINARY,
-            data.as_ptr(),
+        RegSetKeyValueW(
+            root,
+            wide(path).as_ptr(),
+            wide(name).as_ptr(),
+            kind,
+            data.as_ptr().cast(),
             data.len() as u32,
         )
     };
@@ -738,4 +780,64 @@ fn day_number() -> u32 {
     }
     let ticks = ((filetime.dwHighDateTime as u64) << 32) | filetime.dwLowDateTime as u64;
     (ticks / 864_000_000_000) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_registration_is_opt_in_and_survives_refresh() {
+        let path = wide(&format!(r"Software\RamControlTest-{}", std::process::id()));
+        let mut root = null_mut();
+        let mut created = 0;
+        unsafe {
+            assert_eq!(
+                RegCreateKeyExW(
+                    HKEY_CURRENT_USER,
+                    path.as_ptr(),
+                    0,
+                    null(),
+                    REG_OPTION_NON_VOLATILE,
+                    KEY_ALL_ACCESS,
+                    null(),
+                    &mut root,
+                    &mut created,
+                ),
+                ERROR_SUCCESS
+            );
+        }
+        let key = RegistryKey(root);
+        assert_eq!(created, REG_CREATED_NEW_KEY);
+        let exe = r"C:\Program Files\RAM Control\RAM Control.exe";
+        let load = || {
+            let mut rows = run_entries(key.0, RUN, "Run");
+            add_ram_control(&mut rows, key.0, exe);
+            assert_eq!(rows.len(), 1);
+            rows.pop().unwrap()
+        };
+        let row = load();
+        assert!(!row.enabled);
+        assert!(RegistryKey::open(key.0, RUN, KEY_READ).is_none());
+        set_startup(&row, true).unwrap();
+        assert_eq!(
+            registry_text(key.0, RUN, "RAM Control").unwrap(),
+            format!(r#""{exe}""#)
+        );
+        assert!(load().enabled);
+        set_startup(&load(), false).unwrap();
+        assert!(!load().enabled);
+        set_startup(&load(), true).unwrap();
+        assert!(load().enabled);
+        let mut rows = run_entries(key.0, RUN, "Run");
+        add_ram_control(&mut rows, key.0, r"D:\Tools\RAM Control.exe");
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0].item, rows[1].item);
+        assert!(!rows[1].enabled);
+        drop(key);
+        assert_eq!(
+            unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, path.as_ptr()) },
+            ERROR_SUCCESS
+        );
+    }
 }

@@ -4,7 +4,7 @@ This file holds the architecture, runtime details, local file layout and build s
 
 ## Architecture and memory budget
 
-RAM Control is a single native Windows executable written in Rust (edition 2024) with one dependency, `windows-sys` (plus its `windows-link` helper in `Cargo.lock`). The release profile uses `opt-level = "z"`, full LTO, a single codegen unit, `panic = "abort"` and symbol stripping, producing a 649 KB executable that runs in roughly 13 to 15 MB of RAM (measured at 12.7 MB working set and 14.4 MB private commit).
+RAM Control is a single native Windows executable written in Rust (edition 2024) with one dependency, `windows-sys` (plus its `windows-link` helper in `Cargo.lock`). The release profile uses `opt-level = "z"`, full LTO, a single codegen unit, `panic = "abort"` and symbol stripping. The original build measured 12.7 MB of working set and 14.4 MB of private commit.
 
 The UI is rendered directly with double buffered GDI on a per monitor DPI aware Win32 window (`RamControlNative`). Process snapshots come from `NtQuerySystemInformation`, performance counters from PDH, memory hardware details (DDR type, form factor, MT/s speed and slot usage) from SMBIOS firmware tables (`GetSystemFirmwareTable`), disk bus and medium detection (NVMe, SATA, USB, SSD, HDD) from `DeviceIoControl`, services from the Service Control Manager and per process network traffic from kernel ETW sessions.
 
@@ -31,6 +31,10 @@ Memory shows active private working set held in RAM. Commit shows total private 
 ### Safe task closing
 
 Critical Windows processes keep their close controls locked. System processes running outside the current user token require explicit confirmation through a checkbox. Regular apps receive `WM_CLOSE` first so unsaved work prompts can appear. If a window stays open, a second close attempt within the force window offers `TerminateProcess`.
+
+### Startup apps
+
+RAM Control appears first even before it has a Windows startup entry. Choosing Enable registers the current executable under the user's `Run` key. Subsequent changes use `StartupApproved` like other desktop apps. The icon worker asks the Windows shell for shortcut and package icons and passes the handles back to the window thread.
 
 ### Disk and network elevation
 

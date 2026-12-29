@@ -132,6 +132,7 @@ pub(super) struct Workspace {
     sort_column: usize,
     descending: bool,
     startup: Vec<Startup>,
+    startup_icons: startup_icons::StartupIcons,
     services: ServiceList,
     users: Vec<User>,
     service_error: Option<u32>,
@@ -189,6 +190,7 @@ impl Workspace {
             sort_column,
             descending,
             startup: Vec::new(),
+            startup_icons: startup_icons::StartupIcons::default(),
             services: ServiceList::new(),
             users: Vec::new(),
             service_error: None,
@@ -1100,12 +1102,17 @@ impl AppState {
             }
             let clickable = Rect::new(rr.l, rr.t.max(window.t), rr.r, rr.b.min(window.b));
             self.hits.push((clickable, hit));
-            if let Item::Startup(id) = &row.id {
-                if let Some(startup) = self.workspace.startup.iter().find(|entry| &entry.id == id) {
-                    if !startup.can_toggle {
-                        self.tip_hits.push((clickable, "Packaged app. Startup state can be changed in Windows Settings.".into()));
-                    }
-                }
+            if let Item::Startup(id) = &row.id
+                && self
+                    .workspace
+                    .startup
+                    .iter()
+                    .any(|entry| &entry.id == id && !entry.can_toggle)
+            {
+                self.tip_hits.push((
+                    clickable,
+                    "Packaged app. Startup state can be changed in Windows Settings.".into(),
+                ));
             }
             if !row.children.is_empty() {
                 let exp = Rect::new(rr.l, clickable.t, rr.l + self.px(28.0), clickable.b);
@@ -1135,22 +1142,35 @@ impl AppState {
                         self.draw_app_icon(dc, group, Rect::new(left, y, left + size, y + size));
                         left += size + self.px(5.0);
                     } else if page != Page::Users {
-                        let size = self.px(if compact { 10.0 } else { 14.0 });
+                        let size = self.px(if page == Page::Startup {
+                            16.0
+                        } else if compact {
+                            10.0
+                        } else {
+                            14.0
+                        });
                         let y = top + (row_h - size) / 2;
                         let icon_rect = Rect::new(left, y, left + size, y + size);
-                        let icon = if let Item::Startup(id) = &row.id {
-                            let file = self
-                                .workspace
-                                .startup
-                                .iter()
-                                .find(|r| r.id == *id)
-                                .and_then(|r| r.file.clone());
-                            self.icon(&file)
-                        } else {
-                            None
-                        };
-                        if let Some(icon) = icon {
-                            draw_icon(dc, icon, icon_rect);
+                        if let Item::Startup(id) = &row.id {
+                            if let Some(icon) = self.workspace.startup_icons.get(id) {
+                                draw_icon(dc, icon, icon_rect);
+                            } else {
+                                round_rect(
+                                    dc,
+                                    icon_rect,
+                                    self.px(3.0),
+                                    Some(avatar_color(id)),
+                                    None,
+                                );
+                                text(
+                                    dc,
+                                    &initial(cell),
+                                    icon_rect,
+                                    self.fonts.ui10s,
+                                    theme::WHITE,
+                                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                                );
+                            }
                         } else if page == Page::Services {
                             nav_icon(dc, left, y, size, Some(Page::Services));
                         } else {
@@ -1264,6 +1284,7 @@ impl AppState {
             query.is_empty() || fold_lower(s).contains(&query) || s.to_lowercase().contains(&query)
         };
         let mut rows = Vec::new();
+        let mut pinned = None;
         match page {
             Page::Processes | Page::Details => {
                 if let Some(snapshot) = snapshot {
@@ -1396,20 +1417,25 @@ impl AppState {
                 for entry in &self.workspace.startup {
                     if matches(&entry.name) || matches(&entry.publisher) || matches(&entry.command)
                     {
-                        rows.push(TableRow::new(
+                        let row = TableRow::new(
                             Item::Startup(entry.id.clone()),
                             vec![
                                 entry.name.clone(),
                                 entry.publisher.clone(),
+                                if entry.enabled { "Enabled" } else { "Disabled" }.into(),
                                 if entry.enabled {
-                                    "Enabled"
+                                    "Not measured"
                                 } else {
-                                    "Disabled"
+                                    "None"
                                 }
                                 .into(),
-                                if entry.enabled { "Not measured" } else { "None" }.into(),
                             ],
-                        ));
+                        );
+                        if entry.id == system::RAM_CONTROL_ID {
+                            pinned = Some(row);
+                        } else {
+                            rows.push(row);
+                        }
                     }
                 }
             }
@@ -1505,7 +1531,7 @@ impl AppState {
             .then_with(|| a.cells[0].cmp(&b.cells[0]))
         });
         let mut flat = Vec::new();
-        for mut row in rows {
+        for mut row in pinned.into_iter().chain(rows) {
             let children = if self.workspace.expanded.contains(&row.id) || !query.is_empty() {
                 // Retain a lightweight marker for the expanded parent's chevron.
                 let mut children = std::mem::take(&mut row.children);
@@ -1545,7 +1571,10 @@ impl AppState {
 
     fn refresh_workspace(&mut self) {
         match self.workspace.page {
-            Page::Startup => self.workspace.startup = system::startup(),
+            Page::Startup => {
+                self.workspace.startup = system::startup();
+                self.workspace.startup_icons.load(&self.workspace.startup);
+            }
             Page::Users => self.workspace.users = system::users(),
             Page::Services => {
                 self.workspace.service_error = self.workspace.services.refresh().err()
@@ -1556,6 +1585,9 @@ impl AppState {
     }
 
     pub(super) fn poll_workspace(&mut self) {
+        if self.workspace.startup_icons.poll() && self.workspace.page == Page::Startup {
+            self.invalidate();
+        }
         if matches!(self.workspace.page, Page::Users | Page::Services)
             && self.workspace.last_refresh.elapsed() >= Duration::from_secs(4)
         {
@@ -2439,5 +2471,27 @@ pub(super) fn clipboard_text() -> Option<String> {
         }
         let _ = CloseClipboard();
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_keeps_ram_control_first_when_sorted_and_respects_search() {
+        let mut app = AppState::new();
+        app.workspace.page = Page::Startup;
+        app.workspace.startup = system::startup();
+        for column in 0..columns(Page::Startup).len() {
+            app.workspace.sort_column = column;
+            for descending in [true, false] {
+                app.workspace.descending = descending;
+                let rows = app.workspace_rows(None);
+                assert_eq!(rows[0].0.cells[0], "RAM Control");
+            }
+        }
+        app.query = "no-such-startup-entry-76913".into();
+        assert!(app.workspace_rows(None).is_empty());
     }
 }

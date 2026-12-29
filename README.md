@@ -1,8 +1,8 @@
 # RAM Control
 
-100% Rust version of Windows task manager. Windows 11 Task Manager routinely eats 150 to 500 MB of RAM on a busy machine, while RAM Control runs in 13 to 15 MB (12.7 MB working set, 14.4 MB private commit) and ships as a single 649 KB exe.
+RAM Control is a Windows task manager written entirely in Rust. It talks directly to Win32 through `windows-sys`. The 665 KB executable runs on its own, so you don't need to install anything.
 
-It talks straight to Win32 through `windows-sys` with no Electron, no WebView2 and no Python runtime.
+The original build used 12.7 MB of RAM and committed 14.4 MB of private memory. You can see both figures for each app in the **Memory** and **Commit** columns.
 
 ## Download
 
@@ -10,7 +10,13 @@ It talks straight to Win32 through `windows-sys` with no Electron, no WebView2 a
   <a href="https://github.com/cany38/RAM-Control/releases/latest/download/RAM-Control.exe"><img src="docs/assets/download-windows.svg" alt="Download RAM Control for Windows" height="44" /></a>
 </p>
 
-Download `RAM-Control.exe` and double click it. Windows SmartScreen may warn on first run because the file is not code signed.
+Download `RAM-Control.exe` and double click it. Windows SmartScreen may show a warning the first time you open it because the file isn't signed.
+
+## Start RAM Control when you sign in
+
+This is off by default. Put the `.exe` in the folder where you want to keep it. In RAM Control, open **Startup apps**, select the first row and click **Enable**. You can turn it off there too.
+
+The list uses Windows icons for Microsoft Store apps and shortcuts. If Windows can't find an icon, you'll see the app's initial instead.
 
 ## Screenshots
 

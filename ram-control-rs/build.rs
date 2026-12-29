@@ -140,13 +140,22 @@ fn dialog_string(dialog: &mut Vec<u8>, value: &str) {
 }
 
 fn version_info() -> Vec<u8> {
+    let version = env!("CARGO_PKG_VERSION");
+    let major = env!("CARGO_PKG_VERSION_MAJOR").parse::<u16>().unwrap();
+    let minor = env!("CARGO_PKG_VERSION_MINOR").parse::<u16>().unwrap();
+    let patch = env!("CARGO_PKG_VERSION_PATCH").parse::<u16>().unwrap();
+    let ms = (u32::from(major) << 16) | u32::from(minor);
+    let ls = u32::from(patch) << 16;
     let strings = vec![
-        string_value("FileDescription", "RAM Control - native Windows memory monitor"),
-        string_value("FileVersion", "1.0.0"),
+        string_value(
+            "FileDescription",
+            "RAM Control - native Windows memory monitor",
+        ),
+        string_value("FileVersion", version),
         string_value("InternalName", "ram-control"),
         string_value("OriginalFilename", "RAM Control.exe"),
         string_value("ProductName", "RAM Control"),
-        string_value("ProductVersion", "1.0.0"),
+        string_value("ProductVersion", version),
     ];
     let table = version_node("040904b0", &[], 0, 1, &strings);
     let string_info = version_node("StringFileInfo", &[], 0, 1, &[table]);
@@ -156,10 +165,10 @@ fn version_info() -> Vec<u8> {
     let fixed: [u32; 13] = [
         0xFEEF_04BD, // signature
         0x0001_0000, // struct version
-        0x0001_0000, // file version MS (1.0)
-        0x0000_0000, // file version LS
-        0x0001_0000, // product version MS (1.0)
-        0x0000_0000, // product version LS
+        ms,
+        ls, // file version
+        ms,
+        ls,          // product version
         0x0000_003F, // flags mask
         0x0000_0000, // flags
         0x0004_0004, // OS: NT / Windows 32
