@@ -7,7 +7,7 @@ The original build used 12.7 MB of RAM and committed 14.4 MB of private memory. 
 ## Download
 
 <p>
-  <a href="https://github.com/cany38/Rusty-RAM-Control/releases/latest/download/RAM-Control.exe"><img src="docs/assets/download-windows.svg" alt="Download RAM Control for Windows (.exe)" height="44" /></a>
+  <a href="https://github.com/cany38/Rusty-RAM-Control/releases/latest/download/RAM-Control.exe"><img src="docs/assets/download-windows-button.svg" alt="Download RAM Control for Windows (.exe)" height="44" /></a>
 </p>
 
 Download `RAM-Control.exe` and double click it. Windows SmartScreen may show a warning the first time you open it because the file isn't signed.
