@@ -1,4 +1,4 @@
-# RAM Control
+# <img src="docs/assets/logo.png" width="36" height="36" align="absmiddle" alt=""> RAM Control
 
 RAM Control is a Windows task manager written entirely in Rust. It talks directly to Win32 through `windows-sys`. The 665 KB executable runs on its own, so you don't need to install anything.
 
@@ -7,7 +7,7 @@ The original build used 12.7 MB of RAM and committed 14.4 MB of private memory. 
 ## Download
 
 <p>
-  <a href="https://github.com/cany38/RAM-Control/releases/latest/download/RAM-Control.exe"><img src="docs/assets/download-windows.svg" alt="Download RAM Control for Windows" height="44" /></a>
+  <a href="https://github.com/cany38/Rusty-RAM-Control/releases/latest/download/RAM-Control.exe"><img src="docs/assets/download-windows.svg" alt="Download RAM Control for Windows (.exe)" height="44" /></a>
 </p>
 
 Download `RAM-Control.exe` and double click it. Windows SmartScreen may show a warning the first time you open it because the file isn't signed.
